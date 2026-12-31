@@ -1,0 +1,17 @@
+/* One look for every app. Change --a here and all 8 apps follow. */
+html:root,html:root[data-t],html:root[data-th],html:root[data-theme],html:root body{
+--a:#2dd4bf;
+--bg:#0a0a0b!important;--bg2:#101012!important;--card:#151517!important;--card2:#1c1c1f!important;--card-2:#1c1c1f!important;--card-3:#26262a!important;--c2:#1c1c1f!important;
+--line:#26262a!important;--line2:#303036!important;--bd:#26262a!important;--bd2:#303036!important;
+--text:#f4f4f5!important;--tx:#f4f4f5!important;--fg:#f4f4f5!important;--ink:#f4f4f5!important;
+--muted:#a1a1aa!important;--mut:#a1a1aa!important;--mute:#a1a1aa!important;--mu:#a1a1aa!important;
+--acc:var(--a)!important;--acc2:var(--a)!important;--ac:var(--a)!important;--cy:var(--a)!important;--accent:var(--a)!important;--accent2:var(--a)!important;
+--accentInk:#04211d!important;--accent-ink:#04211d!important;
+--glo1:transparent!important;--glo2:transparent!important;--grid:transparent!important;--edge:#26262a!important;--edge2:#26262a!important;
+color-scheme:dark!important}
+html:root,html:root body{background:#0a0a0b!important}
+html:root body,html:root :is(button,input,select,textarea){font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}
+html:root[data-t] body::before{display:none}
+html:root .fab,html:root #fab{background:var(--a)!important;color:#04211d!important}
+html:root .btn.pri{background:var(--a)!important;color:#04211d!important}
+html:root .sheet{background:#1c1c1f!important}
