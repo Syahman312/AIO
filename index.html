@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <title>AIO</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' data: https://www.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0f0f11">
 <meta name="apple-mobile-web-app-title" content="AIO">
@@ -59,6 +59,9 @@ header{display:none}
 <dialog id="menu" aria-label="Choose an app"><nav class="apps"></nav><a class="wide" id="own" target="_blank" rel="noopener"></a></dialog>
 <dialog id="sync" aria-labelledby="st"><div class="top"><h2 id="st">Sync and backup</h2><button id="done">Done</button></div>
 <p id="msg" role="status"></p>
+<div id="goog"><h3>Google account</h3>
+<p>Sign in once on a device that has your apps linked, and AIO remembers the links in your own Google Drive. Sign in on a new device to connect the same apps there.</p>
+<button class="wide" id="gin">Sign in with Google</button></div>
 <h3>Bring everything to another device</h3>
 <p>Makes one locked file with the data, links and sign-ins of all eight apps on this device. Restore it on a new phone, computer or Home Screen icon and nothing needs typing again.</p>
 <input id="pw" type="password" autocomplete="off" aria-label="Password for the file" placeholder="File password, 8 letters or more">
@@ -78,6 +81,7 @@ flow:'<circle cx="12" cy="12" r="8"/><path d="m8.500 12.200 2.500 2.500 4.700-5"
 nest:'<path d="m4 11 8-7 8 7M6 9.500V20h12V9.500M10 20v-5.500h4V20"/>',
 nextrole:'<rect x="4" y="8" width="16" height="11.500" rx="2.500"/><path d="M9 8V6.500A1.500 1.500 0 0 1 10.500 5h3A1.500 1.500 0 0 1 15 6.500V8M4 13h16"/>',
 voyage:'<path d="m20.500 3.500-17 7 6.500 3.500 3.500 6.500ZM10 14l4-4"/>'};
+const CLIENT='224850589575-oc1nt21ggd9ok12eqpv64uf97tuqv0ba.apps.googleusercontent.com';// Google OAuth client ID for AIO (not secret). Empty hides the sign-in
 const svg=id=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[id]}</svg>`,$=i=>document.getElementById(i);
 const main=document.querySelector('main'),menu=$('menu'),sync=$('sync'),frames={};
 const byId=id=>APPS.find(a=>a.id===id),dirOf=a=>new URL('../'+a.dir+'/',location.href).href;
@@ -155,9 +159,32 @@ $('file').onchange=async e=>{
       return location.reload()}
   }catch(e){say(e.message,1)}busy(false)};
 
-show(location.hash.slice(1));
+/* Sign in with Google */
+$('goog').hidden=!CLIENT;
+$('gin').onclick=()=>signIn(CLIENT);
+const names=l=>l.map(a=>a.name).join(', ');
+async function google(back){
+  await openSync();if(back.error)return say(back.error,1);
+  say('Signed in. Looking for your apps…');
+  const s=await saved(back.token),here=await connections();
+  // The same app linked to two different Sheets: only the user knows which one is right.
+  const other=APPS.filter(a=>here[a.id]&&s.apps[a.id]&&here[a.id].at!==s.apps[a.id].at);
+  if(other.length&&!confirm(`${names(other)}: this device uses a different Google Sheet from the one you saved.\n\nOK saves this device's link instead. Cancel keeps the saved one. Nothing on this device changes.`))other.forEach(a=>delete here[a.id]);
+  const todo=[];for(const a of APPS)if(s.apps[a.id]&&!await linked(a))todo.push(a);
+  const go=todo.length&&confirm(`Connect ${names(todo)}?\n\nEach one loads its records from your Google Sheet and replaces anything in that app on this device.`);
+  if(go)await restore(s,todo);
+  const all={...s.apps,...here},again=todo.filter(a=>a.id==='vault'||a.id==='nextrole');// these two keep no lasting sign-in to pass on
+  if(Object.keys(here).length)await keep(back.token,s.id,all);
+  await openSync();
+  say(go?`Connected ${names(todo)}. Open each one to load its records.${again.length?` Tap the Google button once more in ${names(again)}.`:''}`
+    :Object.keys(here).length?`Saved ${names(APPS.filter(a=>all[a.id]))} to your Google account. Sign in on a new device to connect them there.`
+    :todo.length?'Nothing was changed.':'No apps are saved in this Google account yet. Sign in first on the device that has them linked.')}
+
+const back=signedIn();
+if(back)google(back).catch(e=>say(e.message,1)).finally(()=>show(''));// apps open only afterwards, so none can save over its new link
+else{show(location.hash.slice(1));
 // Fresh device or new Home Screen icon: offer the restore straight away.
-Promise.all(APPS.map(linked)).then(on=>{if(!on.some(Boolean)){openSync();say('Nothing is linked on this device yet. Restore your backup file, or open an app to connect it.')}});
+Promise.all(APPS.map(linked)).then(on=>{if(!on.some(Boolean)){openSync();say(`Nothing is linked on this device yet. ${CLIENT?'Sign in with Google, restore':'Restore'} your backup file, or open an app to connect it.`)}})}
 navigator.storage?.persist?.();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

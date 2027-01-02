@@ -7,7 +7,7 @@ let server, browser, base;
 test.before(async () => {
   server = http.createServer((q, r) => {
     const p = new URL(q.url, 'http://x').pathname, f = path.join(ROOT, p.replace(/^\/AIO\//, '').replace(/^$/, 'index.html'));
-    if (p.startsWith('/AIO/') && fs.existsSync(f)) return r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }).end(fs.readFileSync(f));
+    if (p.startsWith('/AIO/') && fs.existsSync(f)) return r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }).end(f.endsWith('index.html') ? fs.readFileSync(f, 'utf8').replace(/const CLIENT='[^']*'/, "const CLIENT='test'") : fs.readFileSync(f));
     r.writeHead(200, { 'content-type': 'text/html' }).end('<!DOCTYPE html><html><head><base target="_top"></head><body><a id="v" target="_blank" href="/Vault/#add?t=1">v</a><a id="in" href="#x">x</a></body></html>');
   });
   await new Promise(ok => server.listen(0, ok));
@@ -65,4 +65,40 @@ test('links between apps switch app inside the shell', async () => {
   await dash().click('#v'); await p.waitForURL('**/AIO/#vault');
   await p.waitForFunction(() => document.querySelector('iframe.on').contentWindow.location.hash === '#add?t=1');
   await dash().evaluate(() => { window.open('/Flow/?add=x', '_blank', 'noopener'); }); await p.waitForURL('**/AIO/#flow');
+});
+
+// A stand-in for Google: signs in straight away and keeps one hidden file.
+const google = async (p, cloud, scope) => {
+  await p.route('https://accounts.google.com/**', r => { const q = new URL(r.request().url()).searchParams; cloud.asked = q;
+    r.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(q.get('redirect_uri') + '#' + new URLSearchParams({ state: cloud.state || q.get('state'), access_token: 'tok', scope: scope ?? q.get('scope') }))})</script>` }); });
+  await p.route('https://www.googleapis.com/**', r => { const q = r.request(), u = q.url(), json = o => r.fulfill({ json: o, headers: { 'access-control-allow-origin': '*' } });
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    assert.equal(q.headers().authorization, 'Bearer tok');
+    if (q.method() === 'POST') { assert.deepEqual(q.postDataJSON().parents, ['appDataFolder']); return json({ id: 'f1' }); }
+    if (q.method() === 'PATCH') { cloud.file = q.postDataJSON(); return json({ id: 'f1' }); }
+    return json(u.includes('alt=media') ? cloud.file : { files: cloud.file ? [{ id: 'f1' }] : [] }); });
+};
+const signIn = async p => { await p.click('#gin'); await p.waitForFunction(() => /Connected|Saved|No apps|Nothing was|bad/.test(document.querySelector('#msg').textContent + document.querySelector('#msg').className)); return p.textContent('#msg'); };
+
+test('one Google sign-in connects the same apps on a new device, and copies no records', async () => {
+  const cloud = {}, a = await device(); await google(a, cloud); await fill(a);
+  await a.evaluate(() => { localStorage.setItem('ledger.data', 'records'); localStorage.setItem('ledger.sent', '5'); localStorage.setItem('voyage_v1', '{"trips":[{"id":"t"}],"sync":"https://voyage"}'); localStorage.setItem('vault.cfg', '{"url":"https://vault"}'); localStorage.setItem('vault.session', '"secret"'); });
+  assert.match(await signIn(a), /^Saved Ledger, Vault, Garage, Flow, Voyage/);
+  assert.equal(cloud.asked.get('scope'), 'https://www.googleapis.com/auth/drive.appdata');
+  assert.ok(!/records|secret|ledger\.sent|"items":\[1/.test(JSON.stringify(cloud.file)), 'only the connections are kept');
+
+  const b = await device(); await google(b, cloud);
+  await b.evaluate(() => { localStorage.setItem('flow2.conn', '{"url":"https://flow","key":"mine"}'); localStorage.setItem('ledger.data', 'stale'); });
+  assert.match(await signIn(b), /^Connected Ledger, Vault, Garage, Voyage/);
+  assert.ok(!b.url().includes('tok'), 'the pass is not left in the address');
+  assert.deepEqual(await b.evaluate(async () => [localStorage.getItem('ledger.sheet'), localStorage.getItem('ledger.data'), JSON.parse(localStorage.getItem('flow2.conn')).key, JSON.parse(localStorage.getItem('voyage_v1')), (await dbGet('carlog', 'k', 'd')).cfg.url]),
+    ['https://ledger', null, 'mine', { trips: [], sync: 'https://voyage', auto: true }, 'https://garage']);
+  assert.deepEqual(Object.keys(cloud.file.apps).sort(), ['flow', 'garage', 'ledger', 'vault', 'voyage'], 'nothing is lost from the saved list');
+});
+
+test('a sign-in that was not started here, or without the Drive box ticked, changes nothing', async () => {
+  const p = await device(); await fill(p); const cloud = { state: 'forged' }; await google(p, cloud);
+  assert.match(await signIn(p), /did not start on this device/);
+  const q = await device(); await fill(q); const c2 = {}; await google(q, c2, 'email');
+  assert.match(await signIn(q), /ticked/); assert.equal(cloud.file || c2.file, undefined);
 });

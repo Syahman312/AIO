@@ -84,6 +84,72 @@ async function restore(data, apps) {
   }
 }
 
+/* Sign in with Google: only each app's connection is kept, in this page's hidden folder in the user's own Drive.
+   It has the same shape as a backup, so restore() can write it. The records themselves always come from the Sheets. */
+const KEEP = {
+  dashboard: /^dash:cfg$/,
+  ledger: /^(ledger\.(sheet|key|sess|cid|me|nest|spaces|links)|sp\.[^.]+\.ledger\.(sheet|key|sess|cid))$/,
+  vault: /^vault\.cfg$/, // not its sign-in: Vault asks for Google again on a new device
+  flow: /^flow2\.conn$/,
+  nest: /^(nest\.(me|spaces|ownName)|(sp\..+\.)?nest\.device)$/,
+  voyage: /^voyage_(v1|auth)$/,
+};
+const FRESH = { // without the parts that belong to one device
+  'flow2.conn': o => ({ ...o, device: '' }),
+  'nest.device': o => ({ ...o, lastSync: 0 }),
+  'voyage_v1': o => ({ trips: [], sync: o.sync, auto: true, drive: o.drive }), // an empty list, or Voyage fills itself with a sample trip
+};
+// Garage and NextRole keep theirs in a database. Calendar sync stays off: an empty new device would clear the calendar.
+// shortcut: shared garages are not included, add their 'books' and 'd:<id>' records if they are ever used
+const KEEP_DB = { garage: 'carlog', nextrole: 'ladder' };
+async function connections() {
+  const out = {};
+  for (const a of APPS) {
+    if (!await linked(a)) continue;
+    const ls = {}, dbs = [];
+    for (const k of lsKeys(a).filter(k => KEEP[a.id]?.test(k))) {
+      const f = FRESH[k.replace(/^sp\..+?\.(?=nest)/, '')];
+      ls[k] = f ? JSON.stringify(f(js(k))) : localStorage.getItem(k);
+    }
+    if (KEEP_DB[a.id]) {
+      const { url, token, cid, gOn, ses, who, drv } = (await dbGet(KEEP_DB[a.id], 'k', 'd')).cfg;
+      dbs.push({ name: KEEP_DB[a.id], version: 1, stores: [{ name: 'k', keyPath: null, keys: ['d'], vals: [{ items: [], cfg: { url, token, cid, gOn, ses, who, drv } }] }] });
+    }
+    out[a.id] = { at: await a.link(), ls, dbs };
+  }
+  return out;
+}
+
+const SCOPE = 'https://www.googleapis.com/auth/drive.appdata', DRIVE = 'https://www.googleapis.com/';
+const home = () => location.origin + location.pathname.replace(/index\.html$/, '');
+function signIn(client) {
+  const state = crypto.randomUUID(); localStorage.setItem('aio.state', state);
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: client, redirect_uri: home(), response_type: 'token', scope: SCOPE, state, prompt: 'select_account' });
+}
+// Google comes back with the answer after the #. Returns null when this is an ordinary visit.
+function signedIn() {
+  const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('state')) return null;
+  history.replaceState(null, '', home()); // the pass must not stay in the address or history
+  const want = localStorage.getItem('aio.state'); localStorage.removeItem('aio.state');
+  if (!want || q.get('state') !== want) return { error: 'That sign-in did not start on this device. Try again.' };
+  if (q.get('error') || !q.get('access_token')) return { error: q.get('error') === 'access_denied' ? 'Sign-in was cancelled.' : 'Google did not finish the sign-in. Try again.' };
+  if (!(q.get('scope') || '').includes(SCOPE)) return { error: 'Google needs the box for AIO\u2019s own data ticked. Sign in again and allow it.' };
+  return { token: q.get('access_token') };
+}
+async function drive(token, path, opt = {}) {
+  const r = await fetch(DRIVE + path, { ...opt, headers: { ...opt.headers, Authorization: 'Bearer ' + token }, cache: 'no-store' }).catch(() => { throw new Error('Could not reach Google Drive. Check your connection and try again.'); });
+  if (!r.ok) throw new Error(r.status === 403 ? 'Google Drive refused. Check that the Google Drive API is switched on for AIO.' : `Google Drive did not answer properly (${r.status}). Try again.`);
+  return r.json();
+}
+async function saved(token) {
+  const { files } = await drive(token, "drive/v3/files?spaces=appDataFolder&orderBy=modifiedTime%20desc&fields=files(id)&q=" + encodeURIComponent("name='aio-links.json'"));
+  return files[0] ? { id: files[0].id, apps: (await drive(token, `drive/v3/files/${files[0].id}?alt=media`)).apps || {} } : { apps: {} };
+}
+async function keep(token, id, apps) {
+  if (!id) id = (await drive(token, 'drive/v3/files?fields=id', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'aio-links.json', parents: ['appDataFolder'] }) })).id;
+  await drive(token, `upload/drive/v3/files/${id}?uploadType=media&fields=id`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ aio: 1, apps }) });
+}
+
 // The file holds money records and live sign-ins, so it is always locked with a password (AES-GCM).
 const MAGIC = 'AIO1';
 async function keyFor(pass, salt) {
