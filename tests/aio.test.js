@@ -113,7 +113,7 @@ test('every app shows its sync status: saved from last time, then live once it i
   const rows = () => p.$$eval('#list small', l => l.map(e => e.dataset.s + ' ' + e.textContent));
   assert.deepEqual(await rows(), ['none Not linked here', 'ok Synced 3h ago', 'none Not linked here', 'ok Synced 5m ago', 'err Sync error', 'none Not linked here', 'none Not linked here', 'off Open to sync']);
   await p.click('#list a[href="#flow"]');
-  const flow = async (c, t) => { await p.waitForFunction(() => document.querySelector('iframe.on').contentDocument?.body?.children.length); await p.evaluate(([c, t]) => { const d = document.querySelector('iframe.on').contentDocument; d.querySelector('#syncPill')?.remove(); d.body.insertAdjacentHTML('beforeend', `<i id="syncPill" class="pill ${c}">${t}</i>`); }, [c, t]); };
+  const flow = async (c, t) => { await p.waitForFunction(() => document.querySelector('iframe.on[title=Flow]')?.contentDocument?.querySelector('#v')); await p.evaluate(([c, t]) => { const d = document.querySelector('iframe.on').contentDocument; d.querySelector('#syncPill')?.remove(); d.body.insertAdjacentHTML('beforeend', `<i id="syncPill" class="pill ${c}">${t}</i>`); }, [c, t]); };
   await flow('busy', 'Syncing…'); await p.waitForFunction(() => document.querySelector('header .st').textContent === 'Syncing…');
   await flow('ok', 'Synced just now'); await p.waitForFunction(() => document.querySelector('header .dosync').dataset.s === 'ok');
   assert.equal((await rows())[4], 'ok Synced just now');
