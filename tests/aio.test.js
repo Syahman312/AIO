@@ -102,3 +102,19 @@ test('a sign-in that was not started here, or without the Drive box ticked, chan
   const q = await device(); await fill(q); const c2 = {}; await google(q, c2, 'email');
   assert.match(await signIn(q), /ticked/); assert.equal(cloud.file || c2.file, undefined);
 });
+
+test('every app shows its sync status: saved from last time, then live once it is open', async () => {
+  const p = await device();
+  await p.evaluate(async () => { const t = Date.now();
+    localStorage.setItem('ledger.sheet', 'u'); localStorage.setItem('ledger.sent', t - 3 * 36e5); localStorage.setItem('flow2.conn', '{"url":"u"}'); localStorage.setItem('flow2.meta', '{"lastSync":1,"lastErr":"no"}'); localStorage.setItem('voyage_v1', '{"sync":"u"}');
+    await new Promise(ok => { const r = indexedDB.open('carlog', 1); r.onupgradeneeded = () => r.result.createObjectStore('k').put({ items: [], cfg: { url: 'u', lastAt: t - 5 * 6e4 } }, 'd'); r.onsuccess = () => { r.result.close(); ok(); }; }); });
+  await p.reload(); await p.waitForFunction(() => document.querySelector('header .st').textContent === '1 problem');
+  await p.click('#rail .dosync');
+  const rows = () => p.$$eval('#list small', l => l.map(e => e.dataset.s + ' ' + e.textContent));
+  assert.deepEqual(await rows(), ['none Not linked here', 'ok Synced 3h ago', 'none Not linked here', 'ok Synced 5m ago', 'err Sync error', 'none Not linked here', 'none Not linked here', 'off Open to sync']);
+  await p.click('#list a[href="#flow"]');
+  const flow = async (c, t) => { await p.waitForFunction(() => document.querySelector('iframe.on[title=Flow]')?.contentDocument?.querySelector('#v')); await p.evaluate(([c, t]) => { const d = document.querySelector('iframe.on').contentDocument; d.querySelector('#syncPill')?.remove(); d.body.insertAdjacentHTML('beforeend', `<i id="syncPill" class="pill ${c}">${t}</i>`); }, [c, t]); };
+  await flow('busy', 'Syncing…'); await p.waitForFunction(() => document.querySelector('header .st').textContent === 'Syncing…');
+  await flow('ok', 'Synced just now'); await p.waitForFunction(() => document.querySelector('header .dosync').dataset.s === 'ok');
+  assert.equal((await rows())[4], 'ok Synced just now');
+});
