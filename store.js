@@ -24,6 +24,35 @@ async function dbGet(name, store, key) {
   try { return await done(db.transaction(store).objectStore(store).get(key)); } finally { db.close(); }
 }
 
+/* Sync status. s: ok, busy, err or off, the same words the apps use for their own status pill. */
+const ago = t => { const s = (Date.now() - t) / 1e3; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 86400 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
+// An open app: read the status it is showing right now.
+const PILL = { dashboard: '#stamp', ledger: '#stat', vault: '#syncDot', garage: '#sy', flow: '#syncPill', nest: '#sy', nextrole: '#sy', voyage: '#pill' };
+function live(id, doc) {
+  const e = doc?.querySelector(PILL[id]); if (!e) return;
+  let s = e.classList.contains('run') ? 'busy' : ['busy', 'err', 'ok'].find(c => e.classList.contains(c)), t = (e.querySelector('#syt') || e).textContent.trim();
+  if (id === 'vault') t = { busy: 'Syncing…', err: 'Sync error', ok: 'Synced' }[s]; // Vault shows only a dot
+  if (id === 'dashboard') s = t.startsWith('Updated') ? 'ok' : 'off';
+  return t && { s: s || 'off', t };
+}
+// An app not opened yet: what it saved last time. at: its last sync, bad: why it needs the user.
+const cfgLast = async (db, login) => { const c = (await dbGet(db, 'k', 'd'))?.cfg || {}; return { at: c.lastAt, bad: login(c) ? 'Sign in' : c.fails && c.lastErr && 'Sync error' }; };
+const LAST = {
+  dashboard: () => ({ at: js('dash:last').generatedAt }),
+  ledger: () => ({ at: +localStorage.getItem('ledger.sent') }),
+  vault: async () => ({ at: Date.parse((await dbGet('vault', 'kv', 'state'))?.since), bad: !localStorage.getItem('vault.session') && 'Sign in' }),
+  garage: () => cfgLast('carlog', c => c.gOn && c.cid && !c.ses && !c.idt),
+  flow: () => { const m = js('flow2.meta'); return { at: m.lastSync, bad: m.lastErr && 'Sync error' }; },
+  nest: () => ({ at: js('nest.device').lastSync }),
+  nextrole: () => cfgLast('ladder', c => !c.email || c.auth),
+  voyage: () => ({ at: +localStorage.getItem('aio.voyage'), bad: js('voyage_auth').req && 'Sign in' }), // Voyage keeps no time itself: index.html notes it
+};
+async function last(a) {
+  if (!await linked(a)) return { s: 'none', t: 'Not linked here' };
+  const { at, bad } = await Promise.resolve().then(LAST[a.id]).catch(() => ({}));
+  return bad ? { s: 'err', t: bad } : at > 0 ? { s: 'ok', t: 'Synced ' + ago(at), at } : { s: 'off', t: 'Open to sync' };
+}
+
 // JSON cannot hold photos and files, so they travel as data URLs.
 const toURL = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 async function pack(v) {
