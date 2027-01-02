@@ -81,7 +81,7 @@ flow:'<circle cx="12" cy="12" r="8"/><path d="m8.500 12.200 2.500 2.500 4.700-5"
 nest:'<path d="m4 11 8-7 8 7M6 9.500V20h12V9.500M10 20v-5.500h4V20"/>',
 nextrole:'<rect x="4" y="8" width="16" height="11.500" rx="2.500"/><path d="M9 8V6.500A1.500 1.500 0 0 1 10.500 5h3A1.500 1.500 0 0 1 15 6.500V8M4 13h16"/>',
 voyage:'<path d="m20.500 3.500-17 7 6.500 3.500 3.500 6.500ZM10 14l4-4"/>'};
-const CLIENT='';// Google OAuth client ID for AIO (not secret). Empty hides the sign-in
+const CLIENT='224850589575-oc1nt21ggd9ok12eqpv64uf97tuqv0ba.apps.googleusercontent.com';// Google OAuth client ID for AIO (not secret). Empty hides the sign-in
 const svg=id=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[id]}</svg>`,$=i=>document.getElementById(i);
 const main=document.querySelector('main'),menu=$('menu'),sync=$('sync'),frames={};
 const byId=id=>APPS.find(a=>a.id===id),dirOf=a=>new URL('../'+a.dir+'/',location.href).href;
