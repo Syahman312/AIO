@@ -11,12 +11,21 @@ Open it at https://syahman312.github.io/AIO/
 - `theme.css` gives every app the same look inside the shell. Change `--a` for a different accent colour.
 
 ## A new phone, computer or Home Screen icon
-These start empty. On a device that already has everything: **Sync > Make backup file**, set a password, save the file to Drive. On the new one: **Sync > Restore from a file**.
+These start empty. There are two ways to fill them.
+
+**Sign in with Google.** On a device that has the apps linked: **Sync > Sign in with Google**. This saves each app's link and sign-in, but no records, in AIO's hidden folder in your own Drive. Sign in on the new device and the apps connect and load from their Sheets. Vault and NextRole ask for Google once more. Apps already linked there are left alone. Calendar sync has to be switched on again where you want it.
+
+To forget the saved links: Google Drive > Settings > Manage apps > AIO > Delete hidden app data.
+
+**A locked file**, which also carries records that were never synced. On a device that already has everything: **Sync > Make backup file**, set a password, save the file to Drive. On the new one: **Sync > Restore from a file**.
 
 The file is locked with that password, which cannot be recovered. Apps already linked to Google on the new device are left alone.
 
+## Setting up the Google sign-in
+In Google Cloud, switch on the Google Drive API and create an OAuth client of type Web application with the redirect address `https://syahman312.github.io/AIO/`. Put its client ID in `CLIENT` in `index.html`. While `CLIENT` is empty the sign-in is hidden.
+
 ## Adding an app
-Add one line to `APPS` in `store.js` and an icon to `ICON` in `index.html`.
+Add one line to `APPS` and `KEEP` in `store.js` and an icon to `ICON` in `index.html`.
 
 ## Test
 `node --test tests/aio.test.js` (needs Playwright with Chromium)
